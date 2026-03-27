@@ -1,0 +1,9 @@
+node_modules/
+.vscode/
+*.o
+sniffer/sniffer
+.DS_Store
+.env
+dist/
+out/
+*.log
