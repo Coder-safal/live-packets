@@ -2,7 +2,7 @@ CC      ?= gcc
 CFLAGS  ?= -O2 -Wall -Wextra -std=c11
 LDLIBS  := -lpcap
 
-SRCS := sniffer.c
+SRCS := sniffer.c json_writer.c
 OBJS := $(SRCS:.c=.o)
 BIN  := sniffer
 

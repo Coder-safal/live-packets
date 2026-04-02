@@ -1,17 +1,16 @@
 /*
- * Network Packet Sniffer - C Engine (capture + parse)
+ * Network Packet Sniffer - C Engine (capture + parse + JSON)
  *
- * Opens an interface with libpcap, walks each frame's Ethernet/IP/L4
- * headers, and prints a one-line summary to stdout.
- *
- * Build: make
- * Run:   sudo ./sniffer [interface]
+ * Opens an interface with libpcap, parses each frame, and writes a
+ * structured JSON record to stdout. The JSON format is the wire format
+ * shared with the Node.js backend.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
+#include <time.h>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -21,6 +20,8 @@
 #include <netinet/ip_icmp.h>
 #include <net/ethernet.h>
 #include <pcap.h>
+
+#include "json_writer.h"
 
 #define SNAP_LEN     65535
 #define READ_TIMEOUT 1000
@@ -34,15 +35,32 @@ static void on_sigint(int sig) {
     if (g_handle) pcap_breakloop(g_handle);
 }
 
-static const char *proto_name(uint8_t proto) {
+static void iso_timestamp(char *out, size_t n) {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    struct tm tm;
+    gmtime_r(&ts.tv_sec, &tm);
+    snprintf(out, n, "%04d-%02d-%02dT%02d:%02d:%02d.%03ldZ",
+             tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+             tm.tm_hour, tm.tm_min, tm.tm_sec, ts.tv_nsec / 1000000);
+}
+
+static const char *proto_name(uint8_t proto, uint16_t sport, uint16_t dport) {
     if (proto == IPPROTO_ICMP) return "ICMP";
-    if (proto == IPPROTO_UDP)  return "UDP";
-    if (proto == IPPROTO_TCP)  return "TCP";
+    if (proto == IPPROTO_UDP) {
+        if (sport == 53 || dport == 53) return "DNS";
+        return "UDP";
+    }
+    if (proto == IPPROTO_TCP) {
+        if (sport == 80 || dport == 80)  return "HTTP";
+        if (sport == 443 || dport == 443) return "HTTPS";
+        return "TCP";
+    }
     return "OTHER";
 }
 
 static void handle_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_char *bytes) {
-    (void)user;
+    (void)user; (void)hdr;
 
     if (hdr->caplen < sizeof(struct ether_header)) return;
     const struct ether_header *eth = (const struct ether_header *)bytes;
@@ -57,21 +75,32 @@ static void handle_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_c
     inet_ntop(AF_INET, &iph->ip_dst, dst_ip, sizeof(dst_ip));
 
     uint16_t sport = 0, dport = 0;
+    char info[160] = "";
     const u_char *l4 = bytes + sizeof(struct ether_header) + ip_hdr_len;
 
     if (iph->ip_p == IPPROTO_TCP) {
         const struct tcphdr *tcp = (const struct tcphdr *)l4;
         sport = ntohs(tcp->th_sport);
         dport = ntohs(tcp->th_dport);
+        snprintf(info, sizeof(info), "seq=%u ack=%u flags=0x%02x",
+                 ntohl(tcp->th_seq), ntohl(tcp->th_ack), tcp->th_flags);
     } else if (iph->ip_p == IPPROTO_UDP) {
         const struct udphdr *udp = (const struct udphdr *)l4;
         sport = ntohs(udp->uh_sport);
         dport = ntohs(udp->uh_dport);
+        snprintf(info, sizeof(info), "len=%u", ntohs(udp->uh_ulen));
+    } else if (iph->ip_p == IPPROTO_ICMP) {
+        const struct icmphdr *icmp = (const struct icmphdr *)l4;
+        snprintf(info, sizeof(info), "type=%u code=%u", icmp->type, icmp->code);
     }
 
-    printf("[%s] %s:%u -> %s:%u (%u bytes)\n",
-           proto_name(iph->ip_p),
-           src_ip, sport, dst_ip, dport, hdr->len);
+    char ts[32];
+    iso_timestamp(ts, sizeof(ts));
+    const char *pname = proto_name(iph->ip_p, sport, dport);
+
+    char json[768];
+    build_packet_json(json, sizeof(json), ts, pname, src_ip, dst_ip, sport, dport, info);
+    puts(json);
 }
 
 int main(int argc, char **argv) {
