@@ -2,11 +2,11 @@ CC      ?= gcc
 CFLAGS  ?= -O2 -Wall -Wextra -std=c11
 LDLIBS  := -lpcap
 
-SRCS := sniffer.c json_writer.c
+SRCS := sniffer.c json_writer.c http_post.c
 OBJS := $(SRCS:.c=.o)
 BIN  := sniffer
 
-.PHONY: all clean run
+.PHONY: all clean mock run
 
 all: $(BIN)
 
@@ -18,6 +18,9 @@ $(BIN): $(OBJS)
 
 run: $(BIN)
 	sudo ./$(BIN)
+
+mock: $(BIN)
+	./$(BIN) --mock
 
 clean:
 	rm -f $(OBJS) $(BIN)

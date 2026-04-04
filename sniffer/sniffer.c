@@ -1,9 +1,11 @@
 /*
- * Network Packet Sniffer - C Engine (capture + parse + JSON)
+ * Network Packet Sniffer - C Engine
  *
- * Opens an interface with libpcap, parses each frame, and writes a
- * structured JSON record to stdout. The JSON format is the wire format
- * shared with the Node.js backend.
+ * Captures packets via libpcap, parses Ethernet/IP/TCP/UDP/ICMP headers,
+ * formats them as JSON, and POSTs them to the Node.js backend.
+ *
+ * Build: make
+ * Run:   sudo ./sniffer [interface]
  */
 
 #include <stdio.h>
@@ -22,7 +24,11 @@
 #include <pcap.h>
 
 #include "json_writer.h"
+#include "http_post.h"
 
+#define BACKEND_HOST "127.0.0.1"
+#define BACKEND_PORT 4000
+#define BACKEND_PATH "/ingest"
 #define SNAP_LEN     65535
 #define READ_TIMEOUT 1000
 
@@ -82,8 +88,9 @@ static void handle_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_c
         const struct tcphdr *tcp = (const struct tcphdr *)l4;
         sport = ntohs(tcp->th_sport);
         dport = ntohs(tcp->th_dport);
-        snprintf(info, sizeof(info), "seq=%u ack=%u flags=0x%02x",
-                 ntohl(tcp->th_seq), ntohl(tcp->th_ack), tcp->th_flags);
+        snprintf(info, sizeof(info), "seq=%u ack=%u win=%u flags=0x%02x",
+                 ntohl(tcp->th_seq), ntohl(tcp->th_ack),
+                 ntohs(tcp->th_win), tcp->th_flags);
     } else if (iph->ip_p == IPPROTO_UDP) {
         const struct udphdr *udp = (const struct udphdr *)l4;
         sport = ntohs(udp->uh_sport);
@@ -100,7 +107,7 @@ static void handle_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_c
 
     char json[768];
     build_packet_json(json, sizeof(json), ts, pname, src_ip, dst_ip, sport, dport, info);
-    puts(json);
+    http_post_json(BACKEND_HOST, BACKEND_PORT, BACKEND_PATH, json);
 }
 
 int main(int argc, char **argv) {
