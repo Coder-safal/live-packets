@@ -2,19 +2,21 @@
  * Network Packet Sniffer - C Engine
  *
  * Captures packets via libpcap, parses Ethernet/IP/TCP/UDP/ICMP headers,
- * formats them as JSON, and POSTs them to the Node.js backend.
+ * formats them as JSON, and POSTs to the Node.js backend.
  *
  * Build: make
  * Run:   sudo ./sniffer [interface]
+ *        ./sniffer --mock           (no root, generates fake packets)
  */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <signal.h>
 #include <time.h>
 #include <unistd.h>
+#include <signal.h>
 #include <arpa/inet.h>
+#include <sys/socket.h>
 #include <netinet/in.h>
 #include <netinet/ip.h>
 #include <netinet/tcp.h>
@@ -110,22 +112,16 @@ static void handle_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_c
     http_post_json(BACKEND_HOST, BACKEND_PORT, BACKEND_PATH, json);
 }
 
-int main(int argc, char **argv) {
-    signal(SIGINT, on_sigint);
-    signal(SIGTERM, on_sigint);
-
+static int run_live(const char *iface) {
     char errbuf[PCAP_ERRBUF_SIZE];
-    const char *iface = NULL;
-
-    if (argc > 1) {
-        iface = argv[1];
-    } else {
+    if (!iface) {
         pcap_if_t *all = NULL;
         if (pcap_findalldevs(&all, errbuf) == -1 || !all) {
             fprintf(stderr, "no devices: %s\n", errbuf);
             return 1;
         }
         iface = strdup(all->name);
+        printf("[sniffer] using interface %s\n", iface);
     }
 
     g_handle = pcap_open_live(iface, SNAP_LEN, 1, READ_TIMEOUT, errbuf);
@@ -133,12 +129,56 @@ int main(int argc, char **argv) {
         fprintf(stderr, "pcap_open_live: %s\n", errbuf);
         return 1;
     }
+
     if (pcap_datalink(g_handle) != DLT_EN10MB) {
-        fprintf(stderr, "warning: non-Ethernet link type\n");
+        fprintf(stderr, "warning: non-Ethernet link type, parsing may fail\n");
     }
 
-    fprintf(stderr, "[sniffer] capturing on %s, ctrl-c to stop\n", iface);
+    printf("[sniffer] capturing on %s, ctrl-c to stop\n", iface);
     pcap_loop(g_handle, -1, handle_packet, NULL);
     pcap_close(g_handle);
     return 0;
+}
+
+/* Mock mode: no privileges needed, generates synthetic traffic for development. */
+static int run_mock(void) {
+    const char *protos[] = {"TCP", "UDP", "DNS", "ICMP", "HTTP", "HTTPS"};
+    const char *src_pool[] = {"192.168.1.10", "192.168.1.42", "10.0.0.5", "172.16.0.3"};
+    const char *dst_pool[] = {"8.8.8.8", "1.1.1.1", "142.250.80.46", "151.101.1.69"};
+
+    srand((unsigned)time(NULL));
+    printf("[sniffer] mock mode -> http://%s:%d%s\n", BACKEND_HOST, BACKEND_PORT, BACKEND_PATH);
+
+    while (!g_stop) {
+        const char *p   = protos[rand() % 6];
+        const char *src = src_pool[rand() % 4];
+        const char *dst = dst_pool[rand() % 4];
+        uint16_t sport  = 1024 + (rand() % 60000);
+        uint16_t dport  = (strcmp(p, "DNS") == 0) ? 53 :
+                          (strcmp(p, "HTTP") == 0) ? 80 :
+                          (strcmp(p, "HTTPS") == 0) ? 443 : (1 + (rand() % 65534));
+
+        char ts[32];
+        iso_timestamp(ts, sizeof(ts));
+
+        char info[96];
+        snprintf(info, sizeof(info), "mock %s flow", p);
+
+        char json[768];
+        build_packet_json(json, sizeof(json), ts, p, src, dst, sport, dport, info);
+        http_post_json(BACKEND_HOST, BACKEND_PORT, BACKEND_PATH, json);
+
+        usleep(150000 + (rand() % 350000));
+    }
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    signal(SIGINT, on_sigint);
+    signal(SIGTERM, on_sigint);
+
+    if (argc > 1 && strcmp(argv[1], "--mock") == 0) {
+        return run_mock();
+    }
+    return run_live(argc > 1 ? argv[1] : NULL);
 }
