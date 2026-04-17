@@ -1,14 +1,18 @@
 /*
  * Network Sniffer Backend
  *
- *   POST /ingest   accept packet from C engine
- *   GET  /packets  return latest snapshot
- *   GET  /stats    rolling protocol counters + packets/sec
- *   GET  /health   liveness
+ *   POST /ingest    accept packet from C engine
+ *   GET  /packets   return latest snapshot (up to 1000)
+ *   GET  /stats     return rolling stats
+ *   POST /clear     wipe in-memory state
+ *
+ * Real-time fanout via Socket.IO event "packet".
  */
 
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
+const { Server } = require('socket.io');
 
 const RingBuffer = require('./ringBuffer');
 const Stats = require('./stats');
@@ -23,6 +27,10 @@ app.use(express.json({ limit: '64kb' }));
 
 const buffer = new RingBuffer(CAPACITY);
 const stats = new Stats();
+
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: '*' } });
+
 let nextId = 1;
 
 app.post('/ingest', (req, res) => {
@@ -32,6 +40,7 @@ app.post('/ingest', (req, res) => {
   const packet = { id: nextId++, ...req.body };
   buffer.push(packet);
   stats.record(packet);
+  io.emit('packet', packet);
   res.status(204).end();
 });
 
@@ -43,8 +52,21 @@ app.get('/stats', (_req, res) => {
   res.json(stats.snapshot());
 });
 
+app.post('/clear', (_req, res) => {
+  buffer.clear();
+  stats.reset();
+  io.emit('cleared');
+  res.status(204).end();
+});
+
 app.get('/health', (_req, res) => res.json({ ok: true, count: buffer.size }));
 
-app.listen(PORT, () => {
+io.on('connection', (socket) => {
+  socket.emit('snapshot', { packets: buffer.toArray(), stats: stats.snapshot() });
+});
+
+setInterval(() => io.emit('stats', stats.snapshot()), 1000);
+
+server.listen(PORT, () => {
   console.log(`[server] listening on http://127.0.0.1:${PORT}`);
 });
