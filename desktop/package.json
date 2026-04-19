@@ -1,0 +1,15 @@
+{
+  "name": "network-sniffer-desktop",
+  "version": "1.0.0",
+  "description": "Electron desktop UI for the network sniffer",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^31.0.0"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.7.5"
+  }
+}

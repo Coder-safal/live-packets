@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self'; connect-src 'self' http://127.0.0.1:4000 ws://127.0.0.1:4000; script-src 'self'; style-src 'self' 'unsafe-inline';" />
+    <title>Network Sniffer</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot" id="conn-dot"></span>
+        <h1>Network Sniffer</h1>
+      </div>
+    </header>
+    <main class="main">
+      <p class="hint" id="status">Connecting to backend...</p>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
