@@ -14,8 +14,20 @@
         <h1>Network Sniffer</h1>
       </div>
     </header>
+
     <main class="main">
-      <p class="hint" id="status">Connecting to backend...</p>
+      <div class="table-wrap">
+        <table id="packets">
+          <thead>
+            <tr>
+              <th>#</th><th>Time</th><th>Protocol</th>
+              <th>Source</th><th>Destination</th>
+              <th>Sport</th><th>Dport</th>
+            </tr>
+          </thead>
+          <tbody id="packets-body"></tbody>
+        </table>
+      </div>
     </main>
 
     <script src="app.js"></script>
