@@ -15,6 +15,16 @@
       </div>
     </header>
 
+    <section class="stats">
+      <div class="stat"><span class="label">Total</span><span id="s-total">0</span></div>
+      <div class="stat"><span class="label">PPS</span><span id="s-pps">0</span></div>
+      <div class="stat"><span class="label">TCP</span><span id="s-tcp">0</span></div>
+      <div class="stat"><span class="label">UDP</span><span id="s-udp">0</span></div>
+      <div class="stat"><span class="label">DNS</span><span id="s-dns">0</span></div>
+      <div class="stat"><span class="label">ICMP</span><span id="s-icmp">0</span></div>
+      <div class="stat"><span class="label">Buffer</span><span id="s-buffer">0/1000</span></div>
+    </section>
+
     <main class="main">
       <div class="table-wrap">
         <table id="packets">
@@ -28,6 +38,12 @@
           <tbody id="packets-body"></tbody>
         </table>
       </div>
+      <aside class="details">
+        <h2>Packet Details</h2>
+        <div id="details-body" class="details-body">
+          <p class="hint">Select a packet to inspect.</p>
+        </div>
+      </aside>
     </main>
 
     <script src="app.js"></script>
