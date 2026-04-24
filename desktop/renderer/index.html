@@ -13,6 +13,21 @@
         <span class="dot" id="conn-dot"></span>
         <h1>Network Sniffer</h1>
       </div>
+      <div class="filters">
+        <select id="proto-filter">
+          <option value="">All protocols</option>
+          <option>TCP</option>
+          <option>UDP</option>
+          <option>DNS</option>
+          <option>ICMP</option>
+          <option>HTTP</option>
+          <option>HTTPS</option>
+        </select>
+        <input id="port-filter" type="number" placeholder="Port" min="0" max="65535" />
+        <input id="ip-filter" type="text" placeholder="IP contains..." />
+        <button id="pause-btn">Pause</button>
+        <button id="clear-btn">Clear</button>
+      </div>
     </header>
 
     <section class="stats">

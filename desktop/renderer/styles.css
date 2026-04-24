@@ -27,6 +27,7 @@ body {
 
 .topbar {
   display: flex;
+  justify-content: space-between;
   align-items: center;
   padding: 10px 16px;
   background: var(--panel);
@@ -41,6 +42,21 @@ body {
   transition: all .2s;
 }
 .dot.on { background: var(--green); box-shadow: 0 0 8px rgba(63, 185, 80, 0.6); }
+
+.filters { display: flex; gap: 8px; }
+.filters select, .filters input, .filters button {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: inherit;
+}
+.filters input { width: 110px; }
+.filters button { cursor: pointer; }
+.filters button:hover { border-color: var(--accent); }
+.filters button.active { background: var(--accent); border-color: var(--accent); color: #000; }
 
 .stats {
   display: flex;

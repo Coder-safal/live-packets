@@ -1,13 +1,18 @@
 /*
  * Renderer logic.
  * Connects to the backend via WebSocket, renders the live packet table,
- * details panel, and stats bar.
+ * details panel, stats bar, and filter controls.
  */
 
 const BACKEND = window.snifferConfig.backendUrl;
 
 const els = {
   dot:        document.getElementById('conn-dot'),
+  protoF:     document.getElementById('proto-filter'),
+  portF:      document.getElementById('port-filter'),
+  ipF:        document.getElementById('ip-filter'),
+  pauseBtn:   document.getElementById('pause-btn'),
+  clearBtn:   document.getElementById('clear-btn'),
   body:       document.getElementById('packets-body'),
   details:    document.getElementById('details-body'),
   sTotal:     document.getElementById('s-total'),
@@ -22,6 +27,23 @@ const els = {
 const MAX_RENDERED = 1000;
 let packets = [];
 let selectedId = null;
+let paused = false;
+
+function passesFilter(p) {
+  const proto = els.protoF.value;
+  if (proto && p.protocol !== proto) return false;
+
+  const port = els.portF.value;
+  if (port) {
+    const n = Number(port);
+    if (p.src_port !== n && p.dest_port !== n) return false;
+  }
+
+  const ip = els.ipF.value.trim();
+  if (ip && !p.src_ip.includes(ip) && !p.dest_ip.includes(ip)) return false;
+
+  return true;
+}
 
 function fmtTime(iso) {
   return iso ? iso.slice(11, 23) : '';
@@ -45,9 +67,10 @@ function renderRow(p) {
 }
 
 function rerender() {
+  const visible = packets.filter(passesFilter);
   els.body.innerHTML = '';
   const frag = document.createDocumentFragment();
-  for (const p of packets.slice(-MAX_RENDERED)) {
+  for (const p of visible.slice(-MAX_RENDERED)) {
     frag.appendChild(renderRow(p));
   }
   els.body.appendChild(frag);
@@ -58,13 +81,16 @@ function rerender() {
 function appendPacket(p) {
   packets.push(p);
   if (packets.length > 1000) packets.shift();
+  if (paused) return;
 
-  if (els.body.children.length >= MAX_RENDERED) {
-    els.body.removeChild(els.body.firstChild);
+  if (passesFilter(p)) {
+    if (els.body.children.length >= MAX_RENDERED) {
+      els.body.removeChild(els.body.firstChild);
+    }
+    els.body.appendChild(renderRow(p));
+    scrollToBottom();
   }
-  els.body.appendChild(renderRow(p));
   els.sBuffer.textContent = `${packets.length}/1000`;
-  scrollToBottom();
 }
 
 function scrollToBottom() {
@@ -105,6 +131,29 @@ function applyStats(s) {
   els.sIcmp.textContent  = s.protocols?.ICMP  ?? 0;
 }
 
+els.protoF.addEventListener('change', rerender);
+els.portF.addEventListener('input',   rerender);
+els.ipF.addEventListener('input',     rerender);
+
+els.pauseBtn.addEventListener('click', () => {
+  paused = !paused;
+  els.pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+  els.pauseBtn.classList.toggle('active', paused);
+  if (!paused) rerender();
+});
+
+els.clearBtn.addEventListener('click', async () => {
+  packets = [];
+  selectedId = null;
+  els.body.innerHTML = '';
+  els.details.innerHTML = '<p class="hint">Select a packet to inspect.</p>';
+  try {
+    await fetch(`${BACKEND}/clear`, { method: 'POST' });
+  } catch (e) {
+    console.warn('clear failed', e);
+  }
+});
+
 const { io } = require('socket.io-client');
 const socket = io(BACKEND, { transports: ['websocket'] });
 
@@ -119,3 +168,9 @@ socket.on('snapshot', ({ packets: list, stats }) => {
 
 socket.on('packet', appendPacket);
 socket.on('stats',  applyStats);
+socket.on('cleared', () => {
+  packets = [];
+  els.body.innerHTML = '';
+  els.details.innerHTML = '<p class="hint">Select a packet to inspect.</p>';
+  els.sBuffer.textContent = '0/1000';
+});
