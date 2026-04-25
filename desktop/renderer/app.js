@@ -154,7 +154,7 @@ els.clearBtn.addEventListener('click', async () => {
   }
 });
 
-const { io } = require('socket.io-client');
+
 const socket = io(BACKEND, { transports: ['websocket'] });
 
 socket.on('connect',    () => els.dot.classList.add('on'));
